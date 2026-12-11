@@ -1,0 +1,52 @@
+name: Optimized AMD build (fat LTO)
+
+# Builds larp.exe of this branch with scripts/build-optimized.ps1 on a GitHub
+# Windows runner, so no local Rust/Windows SDK setup is needed.
+# Run it from the Actions tab -> "Optimized AMD build (fat LTO)" -> Run workflow.
+# PGO needs a real play session, so it is local only (see FORK-NOTES.md).
+
+on:
+  workflow_dispatch:
+    inputs:
+      cpu:
+        description: 'LLVM target CPU (znver3 = Ryzen 5000/6000, x86-64-v3 = any AVX2 CPU)'
+        default: 'znver3'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: optimized-${{ inputs.cpu }}
+
+      - name: Unit tests (larp-gpu)
+        run: cargo test -p larp-gpu --lib
+
+      - name: Build (fat LTO, one codegen unit, target-cpu)
+        shell: pwsh
+        run: .\scripts\build-optimized.ps1 -Cpu '${{ inputs.cpu }}'
+
+      - name: Upload larp.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: larp-enzo-perf-amd-${{ inputs.cpu }}-${{ github.sha }}
+          path: out/larp.exe
+          retention-days: 30

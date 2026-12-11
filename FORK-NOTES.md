@@ -1,0 +1,81 @@
+# enzo/perf-amd: LarpCity AMD + VODKA's CPU optimisations
+
+Personal performance fork of **LarpCity `release/amd-v1.3.1`** (base commit `2554c23`,
+the `v1.3.1-amd-rc.4` source) for a Radeon laptop (ROG Zephyrus G14 2022, Ryzen 9 6900HS,
+8 GB VRAM, 16 GB RAM). GPL-3.0-or-later, like LarpCity and VODKA. Contains no game files.
+
+Credits: LarpCity (gamingwithhomie and contributors), VODKA (skuza-oss), GIMZZY (`sendprep`,
+`placeline`), DILIH.
+
+## What is in it
+
+| Change | Where | Switch | Status |
+|---|---|---|---|
+| Fat LTO, 1 codegen unit, `target-cpu=znver3` | `scripts/build-optimized.ps1` | build time | done, no code change |
+| PGO (profile-guided optimisation) | `scripts/build-optimized.ps1 -Pgo Instrument/Use` | build time | done, see caveat below |
+| Cloud build without local setup | `.github/workflows/build-optimized.yml` | Actions tab | done |
+| `PREFER_FAST_TRACE` on ray-tracing top levels (VODKA `LARP_RT_FAST_TRACE`) | `crates/larp-gpu/src/rt.rs` (`fast_trace_flags`, used by `host_inputs`) | `LARP_RT_FAST_TRACE` = unset (TLAS) / `all` / `0` | done, not yet tested on Radeon |
+| Submission split (`sendprep`, `LARP_SEND_AS_PREPARED`) | — | — | **not ported yet**, plan below |
+| Spilled-buffer promotion (`placeline`, `LARP_PLACE_MOVE`) | — | — | **not ported yet**, plan below |
+
+The two missing items were not ported blind: they change how GPU submissions and title-memory
+copies are synchronised in files that differ by thousands of lines between the two forks, and
+they could not be compiled where this branch was written. They are to be ported with a
+compile/test loop (GitHub Actions build of this branch + play test), one at a time.
+
+## Building
+
+Option A, no local setup: push this branch to your GitHub fork, open **Actions ->
+Optimized AMD build (fat LTO) -> Run workflow**, download the `larp.exe` artifact.
+
+Option B, local (needed for PGO): Rust via rustup (the repo pins its toolchain), Visual Studio
+Build Tools with the C++ workload and a Windows 11 SDK (for `dxc.exe`), then:
+
+```powershell
+.\scripts\build-optimized.ps1                     # LTO + znver3
+.\scripts\build-optimized.ps1 -Pgo Instrument     # then play, quit from the game menu
+.\scripts\build-optimized.ps1 -Pgo Use            # final build
+```
+
+PGO caveat: the profile is written when the process exits normally. If no `.profraw` appears
+in `target\pgo-data` after quitting, the game's exit path skips it; use the LTO build.
+
+## Installing
+
+1. Install the official **LarpCity v1.3.1-amd-rc.4** FULL zip as usual (same source as this branch).
+2. Back up `Larp\bin\larp.exe`, copy the built `larp.exe` over it.
+3. Launch with `series-s.cmd`. The title bar shows `LarpCity dev` for a self-built exe.
+
+To go back: restore the backup. To turn the ray-tracing change off: `LARP_RT_FAST_TRACE=0`
+in `Larp\bin\launch.ps1`.
+
+## Measuring (do this, or the fork is guesswork)
+
+Same save, same spot downtown, same settings, 60 s, stock exe vs this exe, 3 runs each.
+Compare median fps and 1% low (F9 capture), and `play.log`. Change one thing at a time.
+
+## Porting plan for the two missing items
+
+### `placeline` (`LARP_PLACE_MOVE`): first, it targets VRAM spill
+
+VODKA files: `crates/larp-gpu/src/cardmem/placeline.rs` (152 lines), `shadow.rs::place_move`,
+hooks in `shadow.rs` (`Shadow.place: Mark`, `place.asked/wrote/spilled/promoted`, 7 sites),
+`cardmem.rs::placement_room`, `lib.rs::enabled_by_default`, and `placeline::mover()` at the
+start of `Host::submit` under the submission lock.
+Already present in LarpCity: `cardmem::may_place`, `Host::card_mapped_buffer_as`,
+`host::flights_write`, `Shadow::writes_pending`, `WINDOW_MAPPED_MOST`, `GPUUploadHeapSupported`.
+To adapt: `window_mirror`/`mirrored` need a `card_only` argument; the buffer table's entry type.
+Needs GPU upload heaps (Resizable BAR / Smart Access Memory enabled in the BIOS and driver),
+otherwise it stays inactive.
+
+### `sendprep` (`LARP_SEND_AS_PREPARED`)
+
+VODKA file: `crates/larp-gpu/src/host/sendprep.rs` (756 lines), called from
+`queue.rs::submit_cut` before `execute_late`.
+Needs in LarpCity's `host.rs`: `Host.submitted` lock that can be taken by the caller and
+handed back (`execute_late_group` = LarpCity's `execute_late` with
+`submitted: Option<MutexGuard>` in and out); `Host::submit` taking and returning that guard;
+`list::has_setup_sync`; hooks `sendprep::begin/prepared/blocked/sent` in `Host::submit`;
+`summary()` rewritten against LarpCity's own `Step` enum (VODKA has `Step::GpuWrite`, LarpCity
+does not). Start with `LARP_SEND_AS_PREPARED=report` (plans and times cuts, changes nothing)
+before `live`. The log line's `order_violations` and `sent_with_unsent_dependency` must stay 0.
