@@ -15,10 +15,10 @@ Credits: LarpCity (gamingwithhomie and contributors), VODKA (skuza-oss), GIMZZY 
 | PGO (profile-guided optimisation) | `scripts/build-optimized.ps1 -Pgo Instrument/Use` | build time | done, see caveat below |
 | Cloud build without local setup | `.github/workflows/build-optimized.yml` | Actions tab | done |
 | `PREFER_FAST_TRACE` on ray-tracing top levels (VODKA `LARP_RT_FAST_TRACE`) | `crates/larp-gpu/src/rt.rs` (`fast_trace_flags`, used by `host_inputs`) | `LARP_RT_FAST_TRACE` = unset (TLAS) / `all` / `0` | done, not yet tested on Radeon |
-| Submission split (`sendprep`, `LARP_SEND_AS_PREPARED`) | — | — | **not ported yet**, plan below |
-| Spilled-buffer promotion (`placeline`, `LARP_PLACE_MOVE`) | — | — | **not ported yet**, plan below |
+| Submission split (`sendprep`, `LARP_SEND_AS_PREPARED`) | `crates/larp-gpu/src/host/sendprep.rs`, `host.rs` (`execute_late_group`, `submit`), `queue.rs`, `list.rs` | `LARP_SEND_AS_PREPARED` = unset (on) / `0` / `report` | ported, needs compile + play test |
+| Spilled-buffer promotion (`placeline`, `LARP_PLACE_MOVE`) | `crates/larp-gpu/src/cardmem/placeline.rs`, `shadow.rs`, `cardmem.rs`, `askwhy.rs`, `host.rs` | `LARP_PLACE_MOVE` = unset (on) / `0` | ported, needs compile + play test |
 
-The two missing items were not ported blind: they change how GPU submissions and title-memory
+Porting notes: `sendprep` and `placeline` were first left out, then ported with the plan below. They: they change how GPU submissions and title-memory
 copies are synchronised in files that differ by thousands of lines between the two forks, and
 they could not be compiled where this branch was written. They are to be ported with a
 compile/test loop (GitHub Actions build of this branch + play test), one at a time.
