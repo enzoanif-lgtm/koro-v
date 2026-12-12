@@ -269,7 +269,10 @@ fn env_switch_on_value(var: Option<&str>) -> bool {
 /// those pages resident. Off until asked; at most 1 GiB is locked.
 fn audio_lock() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| env_switch_on("LARP_AUDIO_LOCK"))
+    // On unless turned off (`LARP_AUDIO_LOCK=0`) in this fork: driving fast
+    // on a 16 GB laptop is when the heap's pages were paged out and the
+    // mixer crackled.
+    *ON.get_or_init(|| std::env::var("LARP_AUDIO_LOCK").map_or(true, |v| env_switch_on_value(Some(&v))))
 }
 
 /// Locked APU heap bytes so far (`LARP_AUDIO_LOCK`).
@@ -1311,6 +1314,33 @@ fn voice_log(xma: &Xma) {
     }
 }
 
+/// [`wake_decoder`]'s priority when `LARP_XMA_PRIORITY` gives none:
+/// [`raise_for_audio`].
+const DECODER_CRITICAL: i32 = i32::MAX;
+
+/// Time-critical priority and the MMCSS "Pro Audio" class for the calling
+/// thread (ported from GIMZZY v3.0.0 through VODKA). MMCSS keeps a
+/// registered thread scheduled ahead of ordinary work under load.
+#[cfg(windows)]
+fn raise_for_audio() {
+    use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};
+    // SAFETY: the pseudo-handle refers to the calling thread.
+    let critical = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL) != 0 };
+    let mmcss = crate::host::function("avrt.dll", "AvSetMmThreadCharacteristicsW").is_some_and(|address| {
+        type SetCharacteristics = unsafe extern "system" fn(*const u16, *mut u32) -> *mut c_void;
+        let class: Vec<u16> = "Pro Audio".encode_utf16().chain(std::iter::once(0)).collect();
+        // SAFETY: the resolved System32 export has this signature; the class
+        // name is NUL-terminated and outlives the call; the registration
+        // lasts for this thread.
+        unsafe {
+            let set: SetCharacteristics = std::mem::transmute(address);
+            let mut index = 0;
+            !set(class.as_ptr(), &mut index).is_null()
+        }
+    });
+    tracing::info!(critical, mmcss, "XMA decoder: thread raised (time-critical, MMCSS Pro Audio)");
+}
+
 /// Starts the decoding thread on the first enabled voice, and has it fill
 /// rings now: a voice just enabled or read from. The thread runs at
 /// `LARP_XMA_PRIORITY=<-2..2>` (not given: above normal), above the GPU's
@@ -1327,16 +1357,23 @@ fn wake_decoder() {
     static PARKED: AtomicBool = AtomicBool::new(false);
     static DIRTY: AtomicBool = AtomicBool::new(false);
     let Some(thread) = DECODER.get_or_init(|| {
+        // Not given (or `critical`): time-critical with the MMCSS "Pro Audio"
+        // class, ported from GIMZZY/VODKA: the decoder is never starved by
+        // the streaming, translation and submission threads (audio stutter
+        // while driving fast on an 8-core laptop). A number from -2 to 2 sets
+        // that priority instead, as before.
         let priority = std::env::var("LARP_XMA_PRIORITY")
             .ok()
             .and_then(|v| v.trim().parse::<i32>().ok())
-            .map_or(1, |p| p.clamp(-2, 2));
+            .map_or(DECODER_CRITICAL, |p| p.clamp(-2, 2));
         tracing::info!(priority, "XMA decoder: thread (LARP_XMA_PRIORITY)");
         decoder_thread(std::thread::Builder::new()
             .name("larp XMA decoder".into())
             .spawn(move || {
                 #[cfg(windows)]
-                if priority != 0 {
+                if priority == DECODER_CRITICAL {
+                    raise_for_audio();
+                } else if priority != 0 {
                     use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority};
                     // SAFETY: this thread's own priority.
                     unsafe { SetThreadPriority(GetCurrentThread(), priority) };
