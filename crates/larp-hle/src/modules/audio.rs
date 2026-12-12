@@ -272,7 +272,7 @@ fn audio_lock() -> bool {
     // On unless turned off (`LARP_AUDIO_LOCK=0`) in this fork: driving fast
     // on a 16 GB laptop is when the heap's pages were paged out and the
     // mixer crackled.
-    *ON.get_or_init(|| std::env::var("LARP_AUDIO_LOCK").map_or(true, |v| env_switch_on_value(Some(&v))))
+    *ON.get_or_init(|| std::env::var_os("LARP_AUDIO_LOCK").is_none() || env_switch_on("LARP_AUDIO_LOCK"))
 }
 
 /// Locked APU heap bytes so far (`LARP_AUDIO_LOCK`).
