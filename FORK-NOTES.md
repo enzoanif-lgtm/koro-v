@@ -102,3 +102,28 @@ Changes:
 
 To check: the same 20-minute session; compare `free in the layer's heaps on the card`,
 `the process's private memory in RAM`, and fps by minute against the run above.
+
+## From VODKA 0.7.1–0.7.3 (2026-12-14)
+
+- BCPack decoding through fast-bcpack 0.2.0 (vodka#470): 3.4–4× faster than the layer's decoder
+  here (BC7 65,536 blocks ×20: 1.10 s → 0.33 s; BC1 0.29 → 0.07 s; BC5 0.56 → 0.15 s, release, no
+  target-cpu). The layer's decoder stays in `bcpack/bcpack.rs` as the store identity and the tests'
+  oracle; real GDK blocks decode byte for byte the same. The two only differ on malformed or
+  short synthetic streams (which one refuses).
+- Not ported, with why: promoted bindings and CPU scheduling (VODKA's own thin-list translator and
+  shader translator, NVIDIA-tuned, shader cache rebuild); LarpCity PR #5691 heap compaction and
+  streaming pressure (large, texture relocation; worth a separate try against the long-session
+  numbers); arena keep (LarpCity has no arena keep, it would add RAM); RDNA shader fixes (shader
+  translator, full cache rebuild, for symptoms not seen here); DLSS 5 (NVIDIA only).
+
+## Second long run (90 min, 2026-12-15) and ray tracing's own heaps
+
+With 32 MB texture heaps and 64 MB buffer heaps the card stayed under budget for 64 minutes
+(was 10). The working-set floor did not hold (private RAM 8.2 → 4.5 GB by minute 9, system commit
+27 GB on 16 GB). At minute 65 a scripted police chase took ray tracing from ~400 MB to 1.0–1.3 GB;
+after it, ray tracing fell back to ~500 MB but the card stayed 500–800 MB past budget to the end
+with 1.3–1.8 GB free in the layer's heaps, and fps went 11–17 with the card waiting.
+
+Change: ray tracing's reserved-buffer tiles (structures, positions) come from heaps of their own
+(`heaps::Kind::CardRt`; `LARP_RT_OWN_HEAPS=0` for the shared heaps), so a burst's tiles lie
+together and their heaps empty when it ends.

@@ -96,6 +96,17 @@ const CLASSES: usize = 3;
 
 impl Class {
     /// The pool of the memory account its chunks' memory is counted in.
+    fn heaps(self) -> crate::heaps::Kind {
+        // Ray tracing's tiles in heaps of their own (`crate::heaps::Kind::CardRt`, this fork's;
+        // `LARP_RT_OWN_HEAPS=0`: with the rest, as upstream).
+        static OWN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let own = *OWN.get_or_init(|| !matches!(std::env::var("LARP_RT_OWN_HEAPS").as_deref(), Ok("0" | "off")));
+        match self {
+            Class::Positions | Class::Structures if own => crate::heaps::Kind::CardRt,
+            _ => crate::heaps::Kind::Card,
+        }
+    }
+
     fn pool(self) -> crate::hostmem::Pool {
         match self {
             Class::Positions | Class::Structures => crate::hostmem::Pool::RayTracing,
@@ -416,7 +427,7 @@ impl Sparse {
                 k.idle_at = None;
                 continue;
             }
-            match crate::heaps::tiles(&host.device, crate::heaps::Kind::Card, self.class.pool(), self.chunk) {
+            match crate::heaps::tiles(&host.device, self.class.heaps(), self.class.pool(), self.chunk) {
                 Some(tiles) => {
                     entry.chunks.insert(c, Chunk { users: 1, tiles, mapped: false, idle_at: None });
                     to_map.insert((self.id, c));
