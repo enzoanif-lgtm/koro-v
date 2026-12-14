@@ -457,6 +457,14 @@ fn figures() -> Vec<Figure> {
     if let Some((used, _)) = crate::host::system_commit() {
         out.push(Figure::bytes("the system's commit", used));
     }
+    // This fork's: the process's private memory in the PC's RAM (a walk of
+    // the working set, once a minute), and the streamed textures' heaps:
+    // a fall of the first while the commit holds is Windows taking the
+    // game's pages back.
+    out.push(Figure::bytes("the process's private memory in RAM", crate::host::private_resident()));
+    if let Some([count, ..]) = crate::texheap::blocks() {
+        out.push(Figure::count("streamed textures' heaps", count));
+    }
     out
 }
 

@@ -79,3 +79,26 @@ handed back (`execute_late_group` = LarpCity's `execute_late` with
 `summary()` rewritten against LarpCity's own `Step` enum (VODKA has `Step::GpuWrite`, LarpCity
 does not). Start with `LARP_SEND_AS_PREPARED=report` (plans and times cuts, changes nothing)
 before `live`. The log line's `order_violations` and `sent_with_unsent_dependency` must stay 0.
+
+## Long sessions: fps falling with play time (2026-12-14)
+
+A 12-minute Series S run (play.log.err, session watch lines) showed no leak: host copies of title
+memory stayed at about 6,000 alive and 788 MB, objects waiting rose and fell. What drifted:
+
+- free space trapped in the layer's heaps on the card: 621 MB at minute 1, 1,332 MB at minute 12
+  (streamed textures' heaps 290 → 716, placed-buffer heaps 331 → 616); the card reached its
+  budget (7,018 of 7,017 MB) at minute 10, and the PC's memory shared with the card went
+  825 → 996 MB;
+- the process's private memory in RAM fell 7.2 → 5.6 GB while its commit held at about
+  17.5–18 GB (system commit 29.6 of 36 GB on 16 GB of RAM): Windows trimmed the game;
+- preparing a submission went from 1.1 µs a draw to 2–3.4 µs, the card from 93% busy to 80%.
+
+Changes:
+- `texheap`: heaps of 32 MB instead of 64 (`LARP_TEXHEAP_BLOCK_MB` 16/32/64).
+- `heaps`: placed-buffer heaps of 64 MB instead of 128 (`LARP_BUFFER_HEAP_MB` 64/128).
+- `wsfloor`: a soft minimum working set, two fifths of the RAM within 2–8 GB
+  (`LARP_WORKING_SET_MB`, 0 = none), so Windows trims other programs first.
+- session watch: the process's private memory in RAM and the streamed textures' heap count.
+
+To check: the same 20-minute session; compare `free in the layer's heaps on the card`,
+`the process's private memory in RAM`, and fps by minute against the run above.

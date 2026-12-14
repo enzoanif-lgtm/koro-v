@@ -59,8 +59,26 @@ use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
 use windows::core::{GUID, HRESULT, IUnknown, Interface};
 
-/// A heap's size, and the largest buffer cut from one (larger ones are
-/// committed, as before).
+/// A heap's size ([`heap_size`]), and the largest buffer cut from one
+/// (larger ones are committed, as before).
+///
+/// Upstream's heaps are 128 MB. This fork makes them 64 MB
+/// (`LARP_BUFFER_HEAP_MB`: 64 or 128): a heap goes back only once every
+/// piece in it is free, and ray tracing's structures and the binding
+/// tables, which live for minutes beside pieces that live for a frame, kept
+/// a little of every heap taken. A 12-minute run as a Series S ended with
+/// 616 MB free in these heaps on the card (331 MB at its first minute) and
+/// the card at its budget. Smaller heaps empty sooner.
+fn heap_size() -> u64 {
+    static SIZE: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *SIZE.get_or_init(|| {
+        match std::env::var("LARP_BUFFER_HEAP_MB").ok().and_then(|v| v.trim().parse::<u64>().ok()) {
+            Some(128) => 128 << 20,
+            _ => 64 << 20,
+        }
+    })
+}
+#[cfg(test)]
 const HEAP: u64 = 128 << 20;
 const MOST: u64 = 32 << 20;
 
@@ -102,7 +120,7 @@ struct Heap<T = ID3D12Heap> {
 
 impl<T> Heap<T> {
     fn empty(&self) -> bool {
-        self.free.empty(HEAP)
+        self.free.empty(heap_size())
     }
 }
 
@@ -302,7 +320,7 @@ fn take(device: &ID3D12Device, kind: Kind, len: u64) -> Option<(ID3D12Heap, usiz
         HeapRequest::Grow(attempt) => attempt,
     };
     let desc = D3D12_HEAP_DESC {
-        SizeInBytes: HEAP,
+        SizeInBytes: heap_size(),
         Properties: match kind {
             Kind::Card => D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() },
             Kind::Upload => D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_UPLOAD, ..Default::default() },
@@ -338,8 +356,8 @@ fn take(device: &ID3D12Device, kind: Kind, len: u64) -> Option<(ID3D12Heap, usiz
         }
         return None;
     };
-    crate::made::at("heap of placed buffers", HEAP);
-    crate::hostmem::heap_of_pieces(kind.place(), HEAP);
+    crate::made::at("heap of placed buffers", heap_size());
+    crate::hostmem::heap_of_pieces(kind.place(), heap_size());
     crate::residency::set_heap(
         device,
         &heap,
@@ -348,7 +366,7 @@ fn take(device: &ID3D12Device, kind: Kind, len: u64) -> Option<(ID3D12Heap, usiz
     crate::host::name(&heap, || "a heap of placed buffers".into());
     let made = Heap {
         heap: heap.clone(),
-        free: Free::first_taken(HEAP, len),
+        free: Free::first_taken(heap_size(), len),
     };
     let mut pools = pools();
     let pool = &mut pools[kind as usize];
@@ -395,7 +413,7 @@ fn put_back(kind: usize, heap: usize, at: u64, len: u64) {
     // Dropped outside the lock: the host's release of the heap.
     if let Some(h) = released {
         let place = if kind == Kind::Card as usize { crate::hostmem::Place::Card } else { crate::hostmem::Place::Pc };
-        crate::hostmem::heap_of_pieces_gone(place, HEAP);
+        crate::hostmem::heap_of_pieces_gone(place, heap_size());
         COUNT[3].fetch_add(1, Ordering::Relaxed);
         drop(h);
     }
