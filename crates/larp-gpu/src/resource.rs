@@ -2560,6 +2560,27 @@ fn host_desc_with(desc: &ResourceDesc, promote_d16: bool) -> ResourceDesc {
     d
 }
 
+/// The host description `d` ([`host_desc`]) of a texture in the alias pool,
+/// with the render target flag added where `rule` (flags, format, samples)
+/// takes it ([`crate::barriers::clearable`]): its zeros are then made by a
+/// clear instead of a copy. [`host_desc`] itself stays as it is, as it also
+/// describes textures outside the pool, and a texture is made with this
+/// description only where the pool places it ([`host_texture`]): the member
+/// the pool lays out and the copy placed for it must agree on the flags
+/// (`crate::poolheap` compares them).
+fn clearable_desc_with(mut d: ResourceDesc, rule: impl Fn(u32, u32, u32) -> bool) -> ResourceDesc {
+    const TARGET: u32 = 1;
+    if rule(d.flags, d.format, d.sample_count) {
+        d.flags |= TARGET;
+    }
+    d
+}
+
+/// [`clearable_desc_with`] by the host's own rule.
+fn clearable_desc(d: ResourceDesc) -> ResourceDesc {
+    clearable_desc_with(d, crate::barriers::clearable)
+}
+
 /// A host texture like the title's: same description, in GPU memory,
 /// without the console's layout and flags. With the formats outside its
 /// family it is castable to (`crate::formatviews::casts_for`; `title`: the
@@ -2661,7 +2682,19 @@ fn host_texture(
     let own_heap: std::cell::Cell<Option<ID3D12Heap>> = std::cell::Cell::new(None);
     // Placed in a piece of a heap of `crate::texheap`'s (`title_piece`).
     let in_heap = std::cell::Cell::new(false);
-    let in_pool = if at != 0 { crate::poolheap::texture(at, &plain) } else { None };
+    // In the pool the copy is made with the render target flag where the
+    // rule gives it ([`clearable_desc`]), as the member was laid out. Where
+    // the pool gives it no place, the copy is made as ever, without the
+    // flag, and is given its zeros by a copy; so is one the pool's heap
+    // refuses below.
+    let flagged = at != 0 && clearable_desc(d).flags != d.flags;
+    let pool_plain = if flagged {
+        D3D12_RESOURCE_DESC { Flags: D3D12_RESOURCE_FLAGS(plain.Flags.0 | D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET.0), ..plain }
+    } else {
+        plain
+    };
+    let pool_desc1 = D3D12_RESOURCE_DESC1 { Flags: pool_plain.Flags, ..desc1 };
+    let in_pool = if at != 0 { crate::poolheap::texture(at, &pool_plain) } else { None };
     let make = |casts: &[u32]| {
         let formats: Vec<windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT> =
             casts.iter().map(|&f| windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT(f as i32)).collect();
@@ -2674,7 +2707,7 @@ fn host_texture(
                 device.CreatePlacedResource2(
                     pool_heap,
                     *offset,
-                    &desc1,
+                    &pool_desc1,
                     D3D12_BARRIER_LAYOUT(state as i32),
                     clear_value.as_ref().map(|v| std::ptr::from_ref(v).cast()),
                     (!formats.is_empty()).then_some(formats.as_slice()),
@@ -2966,6 +2999,9 @@ impl Drop for Resource {
         // Retire staged views before taking the host copy: kept views hold a
         // host resource clone that must drop first.
         crate::descriptor::forget(std::ptr::from_ref::<Resource>(self) as usize);
+        // A submission that already took the first copy owns its source.
+        // A later submission must not start another copy as the host retires.
+        crate::copyback::buffers::forget(std::ptr::from_ref::<Resource>(self) as usize);
         let made = self
             .host
             .made
@@ -2994,6 +3030,10 @@ impl Drop for Resource {
         // A running submission may still read the host copy (and a depth
         // texture's colour twin).
         if let Some((host, twin)) = made {
+            #[cfg(test)]
+            if let Some(probe) = copyback_tests::BEFORE_TEXTURE_RETIRE.take() {
+                probe();
+            }
             crate::host::retire(host);
             if let Some(twin) = twin {
                 crate::host::retire(twin);
@@ -3003,7 +3043,6 @@ impl Drop for Resource {
             crate::poolheap::gone(std::ptr::from_ref::<Resource>(self) as usize, at as usize);
         }
         crate::texture::forget(std::ptr::from_ref::<Resource>(self) as usize);
-        crate::copyback::buffers::forget(std::ptr::from_ref::<Resource>(self) as usize);
         if self.desc.dimension == BUFFER {
             crate::shadow::unregister(
                 std::ptr::from_ref::<Resource>(self) as usize,
@@ -3228,7 +3267,9 @@ pub(crate) extern "system" fn create_at_address(
                 Box::default(),
             );
         } else if let Some(title) = footprint(&desc) {
-            let d = host_desc(&desc);
+            // (With the flag [`host_texture`] adds to the copy placed in the
+            // pool: the layout is made for that description.)
+            let d = clearable_desc(host_desc(&desc));
             // SAFETY: the description has the host layout (as in
             // `host_texture`).
             let plain = unsafe { std::ptr::from_ref(&d).cast::<windows::Win32::Graphics::Direct3D12::D3D12_RESOURCE_DESC>().read() };
@@ -3972,6 +4013,80 @@ static RESOURCE_FUNCTIONS: Table<32> = {
     f[14] = heap_properties as *const (); // 0x70
     Table(f)
 };
+
+#[cfg(test)]
+pub(crate) mod copyback_tests {
+    use super::*;
+    use std::sync::Arc;
+    use windows::Win32::Graphics::Direct3D12::ID3D12Resource;
+    use windows::core::Interface;
+
+    thread_local! {
+        pub(super) static BEFORE_TEXTURE_RETIRE: std::cell::Cell<Option<Box<dyn FnOnce()>>> =
+            const { std::cell::Cell::new(None) };
+    }
+
+    fn resource() -> Box<Resource> {
+        let desc = copyable_footprints_tests::tex2d_desc(28, 1, 1, 1, 1);
+        let heap = HeapProperties { kind: 1, cpu_pages: 0, pool: 0, creation_nodes: 1, visible_nodes: 1 };
+        new_resource(desc, heap, 0, Backing::Address(std::ptr::null_mut()), 0, std::ptr::null(), &[])
+    }
+
+    /// Keep a strong reference outside KEPT. Dropping the last Arc holding this
+    /// interface under KEPT would re-enter buffers::forget through Resource::drop.
+    pub(crate) fn resource_interface() -> ID3D12Resource {
+        let mut raw = std::ptr::null();
+        assert_eq!(object::hand_out(RESOURCE, resource(), &RESOURCE_IIDS[0], &RESOURCE_IIDS, &mut raw), S_OK);
+        // SAFETY: hand_out returned an owned resource interface. These CPU tests
+        // use only its IUnknown AddRef/Release slots, never submit it to a device.
+        unsafe { ID3D12Resource::from_raw(raw.cast_mut().cast()) }
+    }
+
+    pub(crate) fn host_texture() -> Arc<HostTexture> {
+        HOST_TEXTURES[0].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Arc::new(HostTexture {
+            texture: resource_interface(),
+            layouts: std::sync::Mutex::new(Layouts::new(0)),
+            shape: [1; 3],
+            bytes: 0,
+            flags: 0,
+            filled: false,
+            fed: false.into(),
+            #[cfg(feature = "diagnostics")]
+            list_wrote: false.into(),
+            casts: Box::default(),
+            cast_viewed: false.into(),
+            rest: None,
+            pooled: false,
+        })
+    }
+
+    #[test]
+    fn retirement_excludes_only_the_released_first_copy() {
+        use crate::copyback::buffers::tests::{in_copyback_child, queue_first, take_first_sources};
+        if !in_copyback_child() {
+            return;
+        }
+
+        let mut released = resource();
+        let live = resource();
+        let source = host_texture();
+        *released.host.made.get_mut().unwrap() = Some((source.clone(), None));
+        queue_first(std::ptr::from_ref(&*released) as usize, source.clone());
+        let other = host_texture();
+        queue_first(std::ptr::from_ref(&*live) as usize, other.clone());
+
+        BEFORE_TEXTURE_RETIRE.set(Some(Box::new(move || {
+            let copies = take_first_sources();
+            assert!(copies.iter().any(|copy| Arc::ptr_eq(copy, &other)), "missing live source");
+            assert!(!copies.iter().any(|copy| Arc::ptr_eq(copy, &source)),
+                "released source still queued alongside the live source at texture retirement");
+            assert_eq!(copies.len(), 1, "only the live resource can start a first copy");
+        })));
+        drop(released);
+        assert!(BEFORE_TEXTURE_RETIRE.take().is_none(), "texture retirement was never reached");
+    }
+}
 
 #[cfg(test)]
 mod texture_at_cache_tests {
@@ -4810,7 +4925,7 @@ mod layout_tests {
 mod copyable_footprints_tests {
     use super::*;
 
-    fn tex2d_desc(format: u32, width: u64, height: u32, mips: u16, array_size: u16) -> ResourceDesc {
+    pub(super) fn tex2d_desc(format: u32, width: u64, height: u32, mips: u16, array_size: u16) -> ResourceDesc {
         ResourceDesc {
             dimension: 3, // TEXTURE2D
             alignment: 0,
@@ -5190,5 +5305,47 @@ mod copyable_footprints_tests {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod clearable_desc_tests {
+    use super::*;
+
+    fn desc(flags: u32) -> ResourceDesc {
+        ResourceDesc {
+            dimension: 3,
+            alignment: 0,
+            width: 160,
+            height: 90,
+            depth_or_array_size: 1,
+            mip_levels: 1,
+            format: 26,
+            sample_count: 1,
+            sample_quality: 0,
+            layout: 0,
+            flags,
+        }
+    }
+
+    /// Where the rule takes a texture the render target flag is added and
+    /// nothing else changes; where it does not, the description is as it was.
+    #[test]
+    fn the_flag_is_added_only_where_the_rule_takes_the_texture() {
+        const TARGET: u32 = 1;
+        const UNORDERED: u32 = 4;
+        let taken = clearable_desc_with(desc(UNORDERED), |_, _, _| true);
+        assert_eq!(taken.flags, TARGET | UNORDERED);
+        let expected = ResourceDesc { flags: TARGET | UNORDERED, ..desc(UNORDERED) };
+        assert_eq!(format!("{taken:?}"), format!("{expected:?}"));
+        let left = clearable_desc_with(desc(UNORDERED), |_, _, _| false);
+        assert_eq!(format!("{left:?}"), format!("{:?}", desc(UNORDERED)));
+        // The rule is given the description's flags, format and samples.
+        let seen = std::cell::Cell::new(None);
+        clearable_desc_with(desc(UNORDERED), |flags, format, samples| {
+            seen.set(Some((flags, format, samples)));
+            false
+        });
+        assert_eq!(seen.get(), Some((UNORDERED, 26, 1)));
     }
 }
