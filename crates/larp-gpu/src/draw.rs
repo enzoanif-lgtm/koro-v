@@ -3801,6 +3801,7 @@ impl State {
     pub(crate) fn clear(&mut self) {
         use crate::host::Reuse;
         let State {
+            repeats,
             hud_radar_group,
             pipeline,
             heaps,
@@ -3863,6 +3864,8 @@ impl State {
         for &(heap, first, n) in dynamic.iter() {
             crate::descriptor::release_dynamic(heap, first, n);
         }
+        repeats.seen.clear();
+        repeats.scope = (0, 0, 0, 0);
         *hud_radar_group = 0;
         *pipeline = 0;
         *heaps = [0; 2];
