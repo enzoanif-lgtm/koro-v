@@ -8,6 +8,9 @@
 //! end (or at a second F8) every option touched goes back to what the run
 //! had.
 //!
+//! F8 starts it (one beep); holding F8 for a second and a half stops it (two
+//! beeps); a short press while it runs does nothing. Three beeps: done.
+//!
 //! `LARP_KORO_BENCH`: `1` for the built-in list ([`DEFAULT`]), or a list of
 //! variants separated by `;`, each `name: key=value, key=value` (a value of
 //! `default` gives the option back to the title or the layer).
@@ -18,30 +21,27 @@ use std::time::{Duration, Instant};
 
 use super::{Pick, QUEUED, When, state};
 
-/// The built-in variants, between which the run's own settings come back.
-/// Chosen from a profile of the open world as a Series S (lighting 11-15 ms
-/// of the card's 35-45, post effects 4.5, water 2.5-4.5, the layer's frame
-/// generation 3.4, FSR 2.2).
+/// The built-in variants, between which the run's own settings come back:
+/// what the CPU does a frame (a bench of the open world as a Series S found
+/// the frame held by the title's submissions with the card idle 9-14 ms a
+/// frame, frame generation off saving the card 5 ms and no frame). Options
+/// the title takes at a frame reset, the upscaler's mode, the queues' use
+/// and VRS are left out: changing them while it runs lost the card twice.
 const DEFAULT: &str = "\
+crowd 0: crowd_density=0%;\
+traffic 0: traffic_density=0%;\
+-;\
+draw distance 70%: draw_scale=70%;\
+draw distance 50%: draw_scale=50%;\
+-;\
+objects 0.25: object_detail_distance=0.25;\
+small objects culled: small_cull_threshold=2;\
+-;\
+grass 0.25: grass_lod=0.25;\
+texture upgrades 1: texture_upgrades_a_frame=1;\
+-;\
 fg 2x: frame_generation=2x;\
 fg off: frame_generation=off;\
-water low: water_quality=low, water_simulation_quality=low, water_surface_wave_sim_quality=low, \
-water_reflection_ssr=off, water_reflection_res_x=256, water_reflection_res_y=128, water_lighting_quality=low;\
--;\
-motion blur off: motion_blur=off;\
-volumetrics low: volumetrics_quality=low;\
-screen-space samples 1: ssro_sample_count=1;\
--;\
-async compute off: async_compute_enabled=off;\
-vrs on: vrs_enabled=on;\
-upscaler performance: upscaler_mode=performance;\
--;\
-surfaces low: decal_quality=low, pom_quality=low, deepsurface_quality=low, alpha_transmission=low, fur_display_quality=low;\
-shadows low: directional_shadow_quality=low, shadow_particle_shadows=off;\
-fewer objects: small_cull_threshold=2, object_detail_distance=0.25;\
--;\
-post light: lens_flares=off, lens_flares_screen_res_div_exponent=4, film_grain=off, vignette=off;\
-transfer queues off: transfer_queues_enabled=off;\
 -";
 
 /// A variant: its name and its changes (`-`: the run's own settings, a
@@ -133,19 +133,36 @@ fn f8_down() -> bool {
     }
 }
 
-/// Waits `d`, watching F8; true when it was pressed (and let go) meanwhile.
-fn wait_or_f8(d: Duration) -> bool {
+/// Waits `d`, watching F8; true when it was held for `hold` meanwhile (a
+/// shorter press is let go of and ignored).
+fn wait_or_f8(d: Duration, hold: Duration) -> bool {
     let end = Instant::now() + d;
     while Instant::now() < end {
         if f8_down() {
+            let down = Instant::now();
             while f8_down() {
                 std::thread::sleep(Duration::from_millis(30));
             }
-            return true;
+            if down.elapsed() >= hold {
+                return true;
+            }
         }
         std::thread::sleep(Duration::from_millis(50));
     }
     false
+}
+
+/// A beep (the PC's sound), `count` times: one when the bench starts, three
+/// when it ends, two when it is stopped.
+fn beep(count: u32, hz: u32) {
+    #[cfg(windows)]
+    for _ in 0..count {
+        // SAFETY: a plain call; it blocks this thread for its length.
+        unsafe { windows_sys::Win32::System::Diagnostics::Debug::Beep(hz, 180) };
+        std::thread::sleep(Duration::from_millis(120));
+    }
+    #[cfg(not(windows))]
+    let _ = (count, hz);
 }
 
 /// Starts the bench's thread once, when `LARP_KORO_BENCH` is set.
@@ -173,7 +190,8 @@ fn run(variants: &[Variant], seconds: u64) {
     );
     loop {
         // Wait for F8 while the title's settings take changes at once.
-        while !(wait_or_f8(Duration::from_secs(3600)) && super::live() && !super::menu_open()) {}
+        while !(wait_or_f8(Duration::from_secs(3600), Duration::ZERO) && super::live() && !super::menu_open()) {}
+        beep(1, 880);
         tracing::info!("koro bench: started, {} windows of {seconds} s", variants.len());
         let mut stopped = false;
         for (i, v) in variants.iter().enumerate() {
@@ -195,7 +213,7 @@ fn run(variants: &[Variant], seconds: u64) {
                 v.name,
                 said.join(", ")
             );
-            let pressed = wait_or_f8(Duration::from_secs(seconds));
+            let pressed = wait_or_f8(Duration::from_secs(seconds), Duration::from_millis(1500));
             for (k, p) in was.into_iter().rev() {
                 give_back(&k, p);
             }
@@ -208,6 +226,7 @@ fn run(variants: &[Variant], seconds: u64) {
             "koro bench: {}; every option touched has the run's value again",
             if stopped { "stopped by F8" } else { "done" }
         );
+        if stopped { beep(2, 440) } else { beep(3, 660) }
     }
 }
 
@@ -219,8 +238,8 @@ mod tests {
     fn the_built_in_list_parses_with_baselines_between() {
         let v = parse(DEFAULT);
         assert_eq!(v[0].name, "baseline");
-        assert_eq!(v[1].name, "fg 2x");
-        assert_eq!(v[1].changes, vec![("frame_generation".to_owned(), "2x".to_owned())]);
+        assert_eq!(v[1].name, "crowd 0");
+        assert_eq!(v[1].changes, vec![("crowd_density".to_owned(), "0%".to_owned())]);
         assert!(v.iter().filter(|v| v.name == "baseline").count() >= 5);
         assert!(v.iter().all(|v| v.name == "baseline" || !v.changes.is_empty()));
     }

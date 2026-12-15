@@ -200,11 +200,14 @@ fn with_state_raw(
     let started = std::time::Instant::now();
     // SAFETY: the title passes one of our lists.
     let state = unsafe { &(*this.cast::<List>()).state };
+    let measured = crate::cpuzones::start();
     let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
     if mark_used {
         guard.mark_used();
     }
     f(list, &mut guard);
+    drop(guard);
+    crate::cpuzones::end(measured);
     #[cfg(feature = "diagnostics")]
     crate::copystat::recorded(started);
 }
