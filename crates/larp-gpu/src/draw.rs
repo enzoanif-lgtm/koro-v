@@ -370,9 +370,44 @@ fn every_rebound_stride_table_lives_until_the_list_is_released() {
     }
 }
 
+/// This fork's measure: the transient lists built in a host list, by a hash
+/// of their entries and records, to count those built again alike
+/// (`crate::tablefill`'s `Repeats`; with the card's times only).
+#[derive(Default)]
+struct Repeats {
+    scope: (u64, u64, u64, usize),
+    seen: std::collections::HashSet<u64>,
+}
+
+impl Repeats {
+    fn note(&mut self, scope: (u64, u64, u64, usize), entries: &[u32], record: impl Fn(u32) -> Option<[u64; 4]>) {
+        if self.scope != scope {
+            self.scope = scope;
+            self.seen.clear();
+        }
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut mix = |v: u64| {
+            h = (h ^ v).wrapping_mul(0x0100_0000_01b3);
+            h ^= h >> 31;
+        };
+        mix(entries.len() as u64);
+        for &e in entries {
+            mix(u64::from(e));
+            match record(e & crate::tablefill::INDEX) {
+                Some(r) => r.into_iter().for_each(&mut mix),
+                None => mix(u64::MAX),
+            }
+        }
+        if !self.seen.insert(h) {
+            crate::tablefill::add(crate::tablefill::N::Repeats, 1);
+        }
+    }
+}
+
 /// What one title list has set, and what its host list was last given.
 #[derive(Default)]
 pub(crate) struct State {
+    repeats: Repeats,
     hud_radar_group: u8,
     pipeline: usize,
     /// View heap, sampler heap.
@@ -7227,6 +7262,12 @@ impl State {
             built.entries.clear();
             built.bytes.clear();
             let count = tablefill::entries(described, &mut built.entries)?;
+            if matches!(described, Described::Transient(_)) && crate::cardzones::times() {
+                // SAFETY: as the build's reads below: an entry of the table
+                // in the view heap, 32 bytes.
+                let record = |k: u32| title(k).map(|_| unsafe { (handle(k) as *const [u64; 4]).read_unaligned() });
+                self.repeats.note((list.id(), self.part, self.live.serial(), heap_key), &built.entries, record);
+            }
             if from_before
                 && built.entries.len() == built.before.len()
                 && (built.records.len() != built.entries.len()

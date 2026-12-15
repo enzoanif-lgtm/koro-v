@@ -53,9 +53,15 @@ fn current_tid() -> u32 {
 }
 
 /// A started measurement of one of the layer's calls, when the card's times
-/// are on.
+/// are on and `LARP_KORO_ZONES` asks for these too: each costs two clock
+/// reads, near a tenth of a recording thread's time with every part timed.
 pub(crate) fn start() -> Option<Instant> {
-    crate::cardzones::times().then(Instant::now)
+    on().then(Instant::now)
+}
+
+fn on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    crate::cardzones::times() && *ON.get_or_init(|| larp_core::switch::on("LARP_KORO_ZONES"))
 }
 
 
