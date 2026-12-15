@@ -18,7 +18,7 @@ on:
         required: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -54,3 +54,21 @@ jobs:
           name: larp-enzo-perf-amd-${{ inputs.cpu || 'znver3' }}-${{ github.sha }}
           path: out/larp.exe
           retention-days: 30
+
+      - name: Publish to the larp-build branch (fetched with git; artifacts need a browser)
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path out/larp.exe
+          $branch = if ('${{ github.ref_name }}' -eq 'enzo/perf-amd') { 'larp-build' } else { 'larp-build-' + ('${{ github.ref_name }}' -replace '[^A-Za-z0-9]', '-') }
+          $dir = Join-Path $env:RUNNER_TEMP 'larp-build'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item $exe $dir
+          Set-Content -Path (Join-Path $dir 'BUILD.txt') -Value "larp.exe (koro) from ${{ github.sha }} (${{ github.ref_name }})"
+          Push-Location $dir
+          git init -q -b $branch
+          git config user.name 'github-actions'
+          git config user.email 'github-actions@users.noreply.github.com'
+          git add -A
+          git commit -q -m "larp.exe from ${{ github.sha }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" $branch
+          Pop-Location

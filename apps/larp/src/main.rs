@@ -303,7 +303,30 @@ fn parse_budget_mb(value: &str) -> Result<u64, String> {
     }
 }
 
+/// This fork's: `koro.env` beside larp.exe, `NAME=value` lines (`#` or `;`
+/// starts a comment), set in this process before anything reads them, for
+/// names the launcher did not set already. Any launcher then reaches every
+/// switch: Americas Launcher, the package's .cmd files and koro-launcher.
+fn koro_env() {
+    let Some(dir) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf)) else { return };
+    let Ok(text) = std::fs::read_to_string(dir.join("koro.env")) else { return };
+    for line in text.lines() {
+        let line = line.trim().trim_start_matches('\u{feff}');
+        if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
+            continue;
+        }
+        let Some((name, value)) = line.split_once('=') else { continue };
+        let (name, value) = (name.trim(), value.trim());
+        if name.is_empty() || std::env::var_os(name).is_some() {
+            continue;
+        }
+        // SAFETY: the first thing main does, before any other thread is started.
+        unsafe { std::env::set_var(name, value) };
+    }
+}
+
 fn main() -> Result<()> {
+    koro_env();
     agility::choose();
     larp_core::logging::init();
     larp_tracy::thread_name("larp-main");
