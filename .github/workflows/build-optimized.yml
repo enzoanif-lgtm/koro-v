@@ -55,6 +55,14 @@ jobs:
           path: out/larp.exe
           retention-days: 30
 
+      - name: Upload larp.pdb (symbols for the koro sampler's profiles)
+        uses: actions/upload-artifact@v4
+        with:
+          name: larp-pdb-${{ github.sha }}
+          path: target/x86_64-pc-windows-msvc/release/larp.pdb
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Publish to the larp-build branch (fetched with git; artifacts need a browser)
         shell: pwsh
         run: |
