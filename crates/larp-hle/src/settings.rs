@@ -18,6 +18,7 @@
 //! boundary before it makes the renderer's resources again
 //! (`larp_game::settings::When::Reset`).
 
+mod bench;
 mod extra;
 mod file;
 mod look;
@@ -975,6 +976,9 @@ pub fn hooked(manager: &'static SettingsManager, live: bool) {
     if let Some(s) = state().as_mut() {
         s.manager = Some(manager);
         s.live = live;
+    }
+    if live {
+        bench::start();
     }
     #[cfg(feature = "diagnostics")]
     if live {
