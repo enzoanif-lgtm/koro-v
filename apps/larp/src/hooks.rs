@@ -4218,6 +4218,8 @@ pub fn population(blake3_hex: &str, base: usize) {
     }
     larp_hle::population::mark_hooked(crowd_ok, traffic_ok);
     larp_hle::population::set_hook_targets(&HOOK_CROWD_CAP, &HOOK_CROWD, &HOOK_TRAFFIC);
+}
+
 #[cfg(test)]
 mod own_upscaler_size_tests {
     use super::{RETAIL_BUILD, own_sizes_if_both, own_upscaler_sizes};
