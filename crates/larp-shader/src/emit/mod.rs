@@ -220,7 +220,7 @@ pub fn loop_report() -> bool {
 /// `all`). Under Wine they are off by default either way. `larp-gpu`'s compiler guard
 /// (`LARP_COMPILER_GUARD`) and its AMD worker cap follow it too, and so do these
 /// switches' rows in `docs/environment-variables.md`.
-pub const WINDOWS_AMD_DEFAULTS: bool = false;
+pub const WINDOWS_AMD_DEFAULTS: bool = true;
 
 /// A translator switch that is on by default on Windows where [`WINDOWS_AMD_DEFAULTS`] says
 /// so, and off under Wine (vkd3d-proton): an on word (`1`) turns it on, an off word (`0`)
