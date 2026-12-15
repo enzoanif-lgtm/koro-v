@@ -727,6 +727,10 @@
         "status.taken_next_start": "Pris en compte au prochain démarrage.",
         "status.texture_drop_inactive": "inactif : choix de bande du titre non remplacé dans cette version",
         "status.upscaler_missing": "{0} indisponible : {1}.",
-        "status.waits_frame_reset": "En attente de réinitialisation d'image du titre."
+        "status.waits_frame_reset": "En attente de réinitialisation d'image du titre.",
+        "setting.crowd_density.label": "Densité de foule",
+        "setting.crowd_density.about": "Règle en direct la densité des piétons (0 % à 150 %) pour alléger l'IA et le rendu côté processeur. Repris de VODKA. Version 1.0.2.1 du jeu uniquement.",
+        "setting.traffic_density.label": "Densité du trafic",
+        "setting.traffic_density.about": "Règle en direct la densité des véhicules en circulation et garés (0 % à 150 %) pour alléger la simulation et le rendu côté processeur. Repris de VODKA. Version 1.0.2.1 du jeu uniquement."
     }
 }

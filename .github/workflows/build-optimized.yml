@@ -42,7 +42,7 @@ jobs:
           key: optimized-${{ inputs.cpu || 'znver3' }}
 
       - name: Unit tests (larp-gpu, larp-game, larp-hle)
-        run: cargo test -p larp-gpu -p larp-game -p larp-hle --lib
+        run: cargo test --no-fail-fast -p larp-gpu -p larp-game -p larp-hle --lib
 
       - name: Build (fat LTO, one codegen unit, target-cpu)
         shell: pwsh

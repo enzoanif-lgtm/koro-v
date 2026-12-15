@@ -725,6 +725,10 @@
         "status.taken_next_start": "Se aplica en el próximo inicio.",
         "status.texture_drop_inactive": "sin efecto: la elección de banda del juego no es la de la capa en esta versión",
         "status.upscaler_missing": "{0} no está: {1}.",
-        "status.waits_frame_reset": "Espera al reinicio de fotograma del juego."
+        "status.waits_frame_reset": "Espera al reinicio de fotograma del juego.",
+        "setting.crowd_density.label": "Crowd density",
+        "setting.crowd_density.about": "Scales ambient pedestrian and scenario spawn density live (0% to 150%), to cut the CPU's AI and draw load. Ported from VODKA. Game build 1.0.2.1 only.",
+        "setting.traffic_density.label": "Traffic density",
+        "setting.traffic_density.about": "Scales road and parked vehicle spawn density live (0% to 150%), to cut the CPU's simulation and draw load. Ported from VODKA. Game build 1.0.2.1 only."
     }
 }
