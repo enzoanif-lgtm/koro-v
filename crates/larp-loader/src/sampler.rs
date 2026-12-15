@@ -170,7 +170,8 @@ fn run(mut out: std::io::BufWriter<std::fs::File>, length: Duration) {
         if watched.is_empty() {
             continue;
         }
-        let w = &mut watched[next % watched.len()];
+        let count = watched.len();
+        let w = &mut watched[next % count];
         next += 1;
         let mut cycles = 0u64;
         // SAFETY: the handle was opened with query rights.
@@ -323,7 +324,8 @@ fn sample(w: &Watched, copy: &mut [u8], frames: &mut Vec<u64>) -> bool {
     let Some(len) = got else {
         return false;
     };
-    copy[len..len + 4096.min(copy.len() - len)].fill(0);
+    let zeros = (len + 4096).min(copy.len());
+    copy[len..zeros].fill(0);
     if len == 0 {
         frames.push(context.0.Rip);
         return true;
