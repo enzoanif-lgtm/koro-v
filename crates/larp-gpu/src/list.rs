@@ -190,10 +190,10 @@ const _: () = assert!(offset_of!(List, pipeline_shadow) + 32 == 0x560);
 /// is a host GPU, marking the draw state dirty unless `reset` is skipping
 /// a redundant clear on a recycled spare.
 #[inline]
-fn with_state_raw(
+fn with_state_raw<F: FnOnce(&crate::host::HostList, &mut crate::draw::State)>(
     this: This,
     mark_used: bool,
-    f: impl FnOnce(&crate::host::HostList, &mut crate::draw::State),
+    f: F,
 ) {
     let Some(list) = host_list(this) else { return };
     #[cfg(feature = "diagnostics")]
@@ -207,7 +207,7 @@ fn with_state_raw(
     }
     f(list, &mut guard);
     drop(guard);
-    crate::cpuzones::end(measured);
+    crate::cpuzones::end_kind(measured, std::any::type_name::<F>());
     #[cfg(feature = "diagnostics")]
     crate::copystat::recorded(started);
 }

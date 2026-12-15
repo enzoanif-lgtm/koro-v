@@ -58,13 +58,81 @@ pub(crate) fn start() -> Option<Instant> {
     crate::cardzones::times().then(Instant::now)
 }
 
-/// The end of a measurement [`start`] began.
-pub(crate) fn end(started: Option<Instant>) {
-    if let Some(t) = started
-        && let Some(s) = slot()
-    {
-        s.ns.fetch_add(t.elapsed().as_nanos() as u64, Relaxed);
+
+/// The layer's list calls by kind: the closure's type name (which names the
+/// call it was made in), its time and calls.
+const KINDS: usize = 256;
+struct Kind {
+    name: AtomicUsize,
+    len: AtomicUsize,
+    ns: AtomicU64,
+    calls: AtomicU64,
+}
+static KIND: [Kind; KINDS] = [const {
+    Kind { name: AtomicUsize::new(0), len: AtomicUsize::new(0), ns: AtomicU64::new(0), calls: AtomicU64::new(0) }
+}; KINDS];
+
+/// The end of a measurement [`start`] began, counted for the call `kind`
+/// (a static name) too.
+pub(crate) fn end_kind(started: Option<Instant>, kind: &'static str) {
+    let Some(t) = started else { return };
+    let ns = t.elapsed().as_nanos() as u64;
+    if let Some(s) = slot() {
+        s.ns.fetch_add(ns, Relaxed);
         s.calls.fetch_add(1, Relaxed);
+    }
+    let key = kind.as_ptr() as usize;
+    let mut i = (key >> 3).wrapping_mul(0x9E37_79B9_7F4A_7C15) % KINDS;
+    for _ in 0..KINDS {
+        let k = &KIND[i];
+        let at = k.name.load(Relaxed);
+        let mine = if at == key {
+            true
+        } else if at == 0 {
+            match k.name.compare_exchange(0, key, Relaxed, Relaxed) {
+                Ok(_) => {
+                    k.len.store(kind.len(), Relaxed);
+                    true
+                }
+                Err(other) => other == key,
+            }
+        } else {
+            false
+        };
+        if mine {
+            k.ns.fetch_add(ns, Relaxed);
+            k.calls.fetch_add(1, Relaxed);
+            return;
+        }
+        i = (i + 1) % KINDS;
+    }
+}
+
+fn kinds_report(frames: f64) {
+    let mut rows: Vec<(f64, f64, String)> = Vec::new();
+    for k in &KIND {
+        let (name, len) = (k.name.load(Relaxed), k.len.load(Relaxed));
+        if name == 0 || len == 0 {
+            continue;
+        }
+        let (ns, calls) = (k.ns.swap(0, Relaxed), k.calls.swap(0, Relaxed));
+        if calls == 0 {
+            continue;
+        }
+        // SAFETY: `name` and `len` are a static str's pointer and length,
+        // stored by `end_kind`.
+        let text = unsafe { std::str::from_utf8_unchecked(std::slice::from_raw_parts(name as *const u8, len)) };
+        let short = text.trim_end_matches("::{{closure}}").replace("larp_gpu::", "");
+        rows.push((ns as f64 / 1e6 / frames, calls as f64 / frames, short));
+    }
+    rows.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let top: Vec<String> = rows
+        .iter()
+        .take(24)
+        .map(|(ms, calls, name)| format!("{name} {ms:.2} ms in {calls:.0} ({:.2} us each)", ms * 1000.0 / calls.max(1e-9)))
+        .collect();
+    if !top.is_empty() {
+        tracing::info!("the layer's list calls by kind (LARP_CARD_TIMES), ms a frame over {frames:.0} frames, all threads: {}", top.join("; "));
     }
 }
 
@@ -85,6 +153,7 @@ pub(crate) fn report(frames: f64) {
     if frames <= 0.0 {
         return;
     }
+    kinds_report(frames);
     let mut layer: std::collections::HashMap<u32, (u64, u64)> = std::collections::HashMap::new();
     for s in TABLE.iter().take(TAKEN.load(Relaxed).min(SLOTS)) {
         let (ns, calls) = (s.ns.swap(0, Relaxed), s.calls.swap(0, Relaxed));
