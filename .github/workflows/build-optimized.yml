@@ -71,6 +71,8 @@ jobs:
           $dir = Join-Path $env:RUNNER_TEMP 'larp-build'
           New-Item -ItemType Directory -Force $dir | Out-Null
           Copy-Item $exe $dir
+          $pdb = 'target/x86_64-pc-windows-msvc/release/larp.pdb'
+          if (Test-Path $pdb) { Compress-Archive -Path $pdb -DestinationPath (Join-Path $dir 'larp.pdb.zip') -CompressionLevel Optimal }
           Set-Content -Path (Join-Path $dir 'BUILD.txt') -Value "larp.exe (koro) from ${{ github.sha }} (${{ github.ref_name }})"
           Push-Location $dir
           git init -q -b $branch
