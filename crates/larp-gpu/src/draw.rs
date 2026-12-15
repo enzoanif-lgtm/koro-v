@@ -4044,10 +4044,12 @@ impl State {
         if !self.bind(list, p, false) {
             return Prepare::Dropped;
         }
+        let inputs_zone = crate::cpuzones::start();
         if !self.input_buffers(list, p.slots, indexed) {
             return Prepare::Dropped;
         }
         self.targets_used(list);
+        crate::cpuzones::zone(inputs_zone, "prepare: inputs and targets");
         #[cfg(feature = "diagnostics")]
         {
             use std::hash::{Hash, Hasher};
@@ -4269,6 +4271,7 @@ impl State {
     /// could not be given a view.
     pub(crate) fn bind(&mut self, list: &HostList, p: &HostPipeline, compute: bool) -> bool {
         let _zone = larp_tracy::zone_fine!("draw: bind (pipeline, roots, tables)");
+        let head_zone = crate::cpuzones::start();
         // Scope thread-local weak shadow lookups (`descriptor::host::find_in_list`)
         // to this list while binding this draw/dispatch (zero TLS traffic when off).
         let _memo = crate::descriptor::host::copy_memo()
@@ -4344,7 +4347,9 @@ impl State {
                 list.used_pipeline(&p.name);
             }
         }
+        crate::cpuzones::zone(head_zone, "bind: heaps, root, pipeline");
         for stage in &p.stages {
+            let stage_zone = crate::cpuzones::start();
             let t = stage.translated();
             let plan = &stage.plan;
             // Diagnostics, with the fed heap's check: what the stage's roots
@@ -4368,6 +4373,8 @@ impl State {
             if plan.memory && !plan.structures {
                 crate::rt::walks_unbuilt(&stage.shader.hash);
             }
+            crate::cpuzones::zone(stage_zone, "bind: stage checks");
+            let tables_zone = crate::cpuzones::start();
             STORES.set(t.stores);
             #[cfg(feature = "diagnostics")]
             crate::nullviews::begin();
@@ -4402,6 +4409,8 @@ impl State {
                 );
                 return false;
             }
+            crate::cpuzones::zone(tables_zone, "bind: tables");
+            let rest_zone = crate::cpuzones::start();
             // What the shader stores through root views and raw addresses is
             // copied back into title memory afterwards.
             let writes = t.stores;
@@ -4449,6 +4458,8 @@ impl State {
                 self.scratch.values = values;
             }
             self.scratch.made = made;
+            crate::cpuzones::zone(rest_zone, "bind: memory and user data");
+            let views_zone = crate::cpuzones::start();
             // The instance arrays of the top levels bound to the structure views (`crate::rt`).
             let mut arrays = [None; larp_shader::emit::sites::RTAS_VIEWS as usize];
             for (views, srv) in [(&stage.root_cbvs, false), (&stage.root_srvs, true)] {
@@ -4564,6 +4575,8 @@ impl State {
                     }
                 }
             }
+            crate::cpuzones::zone(views_zone, "bind: root views");
+            let uavs_zone = crate::cpuzones::start();
             for &(slot, param) in &stage.root_uavs {
                 if crate::rt::is_positions_slot(slot) {
                     // Ours: the positions' pool, or the instance array of the top level bound
@@ -4612,6 +4625,7 @@ impl State {
                 #[cfg(feature = "diagnostics")]
                 crate::nullviews::root_made(stage.shader.stage, &stage.shader.hash);
             }
+            crate::cpuzones::zone(uavs_zone, "bind: root uavs");
         }
         #[cfg(feature = "diagnostics")]
         if CAST_USE.with_borrow(|c| c.both) {
@@ -7949,6 +7963,7 @@ impl State {
             ));
             return Prepare::Dropped;
         }
+        let args_zone = crate::cpuzones::start();
         let len = u64::from(stride) * u64::from(max.max(1));
         let Some(args) = self.memo.find(arguments, len, Asker::Indirect) else {
             why("arguments outside title buffers");
@@ -8035,6 +8050,7 @@ impl State {
             // scratch buffer, or in the host copy itself.
             (bounded, at)
         };
+        crate::cpuzones::zone(args_zone, "indirect: arguments found and refreshed");
         let prepared = match kind {
             DRAW | INDEXED => self.prepare(list, kind == INDEXED),
             MESH => self.prepare_for(list, false, true),
@@ -8059,6 +8075,7 @@ impl State {
         list.note_op(|| {
             self.op_text(format!("indirect kind {kind} max {max} at {arguments:#x}"), kind == DISPATCH)
         });
+        let record_zone = crate::cpuzones::start();
         #[cfg(not(feature = "diagnostics"))]
         list.note_program(|| self.program_text("indirect"));
         #[cfg(feature = "diagnostics")]
@@ -8107,6 +8124,7 @@ impl State {
         if kind == MESH && (crate::mesh_rest::fenced() || crate::mesh_rest::rest_direct()) {
             list.leave_mesh();
         }
+        crate::cpuzones::zone(record_zone, "indirect: recorded");
         #[cfg(feature = "diagnostics")]
         crate::passrec::after(list, recorded);
         #[cfg(feature = "diagnostics")]

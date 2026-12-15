@@ -81,6 +81,18 @@ pub(crate) fn end_kind(started: Option<Instant>, kind: &'static str) {
         s.ns.fetch_add(ns, Relaxed);
         s.calls.fetch_add(1, Relaxed);
     }
+    add_kind(ns, kind);
+}
+
+/// A part of a call (`kind` a static name, as `"bind: tables"`), counted by
+/// kind alone: the parts are inside the calls the threads' figures count.
+pub(crate) fn zone(started: Option<Instant>, kind: &'static str) {
+    if let Some(t) = started {
+        add_kind(t.elapsed().as_nanos() as u64, kind);
+    }
+}
+
+fn add_kind(ns: u64, kind: &'static str) {
     let key = kind.as_ptr() as usize;
     let mut i = (key >> 3).wrapping_mul(0x9E37_79B9_7F4A_7C15) % KINDS;
     for _ in 0..KINDS {
