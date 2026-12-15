@@ -1,0 +1,47 @@
+name: shader-replace
+
+# Compiles the replacement shaders (shaders/replace, apps/larp/build.rs) with
+# the Windows Kits' dxc, as a build of larp does, and puts target/shader-replace
+# on the `shader-replace-<branch>` branch, to sit beside a larp.exe of the same
+# commit (LARP_SHADER_REPLACE names its folder).
+
+on:
+  push:
+    branches: ['enzo/**']
+    paths: ['shaders/**', 'apps/larp/build.rs', '.github/workflows/shader-replace.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Compile the replacements (the build script of larp)
+        shell: pwsh
+        run: cargo check -p larp
+
+      - name: Publish target/shader-replace
+        shell: pwsh
+        run: |
+          $src = Resolve-Path target/shader-replace
+          $branch = 'shader-replace-' + ('${{ github.ref_name }}' -replace '[^A-Za-z0-9]', '-')
+          $dir = Join-Path $env:RUNNER_TEMP 'sr'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item -Recurse (Join-Path $src '*') $dir
+          Set-Content -Path (Join-Path $dir 'BUILD.txt') -Value "shader-replace from ${{ github.sha }} (${{ github.ref_name }})"
+          Push-Location $dir
+          git init -q -b $branch
+          git config user.name 'github-actions'
+          git config user.email 'github-actions@users.noreply.github.com'
+          git add -A
+          git commit -q -m "shader-replace from ${{ github.sha }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" $branch
+          Pop-Location
