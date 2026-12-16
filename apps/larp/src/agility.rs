@@ -29,3 +29,16 @@ unsafe impl Sync for Path {}
 #[unsafe(no_mangle)]
 #[used]
 pub static D3D12SDKPath: Path = Path(c".\\D3D12\\".as_ptr().cast());
+
+/// Switchable graphics (koro): asks AMD's and NVIDIA's drivers for the
+/// discrete card. A laptop in its hybrid mode otherwise gives the default
+/// adapter, the integrated one (a Radeon 680M beside an RX 6700S: no mesh
+/// shaders there, so the title's mesh-drawn characters never show).
+/// `build.rs` exports both, as `D3D12SDKVersion`.
+#[unsafe(no_mangle)]
+#[used]
+pub static AmdPowerXpressRequestHighPerformance: i32 = 1;
+
+#[unsafe(no_mangle)]
+#[used]
+pub static NvOptimusEnablement: u32 = 1;
