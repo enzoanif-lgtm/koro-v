@@ -1,0 +1,52 @@
+name: koro-rdna build
+
+# vodka.exe of this branch (vodka-rdna + koro's changes) on a GitHub Windows
+# runner, published to the koro-rdna-build branch with its symbols.
+
+on:
+  push:
+    branches: ['main', 'koro-rdna']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 150
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+      # The version and components pinned in rust-toolchain.toml.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: koro-rdna
+      - name: Unit tests (larp-game)
+        run: cargo test --locked -p larp-game --lib
+      - name: Build vodka.exe (fat LTO, one codegen unit, x86-64-v3 as the releases)
+        shell: pwsh
+        env:
+          RUSTFLAGS: '-C target-cpu=x86-64-v3'
+          CARGO_PROFILE_RELEASE_LTO: 'fat'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '1'
+        run: cargo build --release --locked -p larp --target x86_64-pc-windows-msvc
+      - name: Publish to the koro-rdna-build branch
+        shell: pwsh
+        run: |
+          $rel = 'target/x86_64-pc-windows-msvc/release'
+          $dir = Join-Path $env:RUNNER_TEMP 'out'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item "$rel/vodka.exe" $dir
+          if (Test-Path "$rel/vodka.pdb") { Compress-Archive -Path "$rel/vodka.pdb" -DestinationPath (Join-Path $dir 'vodka.pdb.zip') -CompressionLevel Optimal }
+          Set-Content -Path (Join-Path $dir 'BUILD.txt') -Value "vodka.exe (koro-rdna) from ${{ github.sha }}"
+          Push-Location $dir
+          git init -q -b koro-rdna-build
+          git config user.name 'github-actions'
+          git config user.email 'github-actions@users.noreply.github.com'
+          git add -A
+          git commit -q -m "vodka.exe (koro-rdna) from ${{ github.sha }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" koro-rdna-build
+          Pop-Location
