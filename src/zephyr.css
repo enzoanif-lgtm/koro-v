@@ -362,3 +362,20 @@ label.switch.pad-focus { border-radius: 999px; }
 .zh-pick-item.pad-focus { background: var(--accent-soft, var(--surface)); outline-offset: -2px; }
 .zh-pick-foot { display: flex; align-items: center; gap: 6px; padding: 10px 18px 14px; border-top: 1px solid var(--line, var(--border)); color: var(--fg-muted); font-size: 12px; font-weight: 600; }
 .zh-pick-foot .pad-glyph + * { margin-right: 8px; }
+
+/* ---------- modes ---------- */
+.zh-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.zh-mode {
+  display: flex; align-items: flex-start; gap: 14px; text-align: left; padding: 14px 16px;
+  border-radius: var(--radius-md); border: 1px solid var(--line, var(--border)); background: var(--page, var(--bg-elevated));
+  color: var(--fg); font: inherit; cursor: pointer; transition: border-color .15s, background .15s;
+}
+.zh-mode:hover { background: var(--surface); }
+.zh-mode.is-on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--page, var(--bg-elevated))); }
+.zh-mode-icon { width: 38px; height: 38px; flex-shrink: 0; display: grid; place-items: center; border-radius: 10px; background: var(--surface); color: var(--fg-muted); }
+.zh-mode.is-on .zh-mode-icon { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.zh-mode-icon svg { width: 22px; height: 22px; }
+.zh-mode-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.zh-mode-name { font-weight: 800; font-size: 14.5px; display: flex; align-items: center; gap: 8px; }
+.zh-mode-desc { color: var(--fg-muted); font-size: 12.5px; line-height: 1.4; }
+.zh-mode-meta { color: var(--fg-subtle); font-size: 11.5px; margin-top: 2px; }

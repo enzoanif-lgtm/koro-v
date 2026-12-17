@@ -4,7 +4,7 @@
 // L2/R2 = sous-onglet précédent/suivant, Options = Jouer/Arrêter, stick droit = défiler.
 
 const FOCUSABLE =
-  '.nav-item, .seg-btn, .btn, .link-btn, .underline-tab, .filter-pill, .zh-theme, .fact-item.clickable, select.select-native, label.switch, .zh-input, input.input, .zh-textarea, .notice-close, .foot-status'
+  '.nav-item, .zh-mode, .seg-btn, .btn, .link-btn, .underline-tab, .filter-pill, .zh-theme, .fact-item.clickable, select.select-native, label.switch, .zh-input, input.input, .zh-textarea, .notice-close, .foot-status'
 
 let current: HTMLElement | null = null
 let lastSig = ''

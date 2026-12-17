@@ -44,6 +44,10 @@ struct Config {
     keep_auto_backups: u32,
     minimize_on_play: bool,
     ui_scale: f64,
+    /// "laptop" or "desktop": each mode keeps its own settings.ini and streaming budget.
+    mode: String,
+    budget_laptop: String,
+    budget_desktop: String,
 }
 
 impl Default for Config {
@@ -59,6 +63,9 @@ impl Default for Config {
             keep_auto_backups: 15,
             minimize_on_play: true,
             ui_scale: 1.0,
+            mode: "laptop".into(),
+            budget_laptop: "2800".into(),
+            budget_desktop: "2500".into(),
         }
     }
 }

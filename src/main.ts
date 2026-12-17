@@ -33,6 +33,9 @@ interface Config {
   keepAutoBackups: number
   minimizeOnPlay: boolean
   uiScale: number
+  mode: 'laptop' | 'desktop'
+  budgetLaptop: string
+  budgetDesktop: string
 }
 interface Bootstrap {
   version: string
@@ -384,6 +387,11 @@ async function setSetting(key: string, value: string): Promise<void> {
 }
 
 async function setOpt(key: string, value: string): Promise<void> {
+  if (key === 'stream_budget') {
+    if (config.mode === 'desktop') config.budgetDesktop = value
+    else config.budgetLaptop = value
+    await saveConfig()
+  }
   const next = setOption(optionsText || '; options.ini\n', key, value)
   await call('write_text', { path: optionsPath(), text: next, backup: 'options' })
   optionsText = next
@@ -400,6 +408,59 @@ async function setEnvValue(name: string, value: string | null): Promise<void> {
 
 async function saveConfig(): Promise<void> {
   await call('save_config', { config })
+}
+
+// ---------------------------------------------------------------- modes (PC portable / Bureau)
+
+type Mode = 'laptop' | 'desktop'
+const MODES: Record<Mode, { name: string; icon: string; desc: string }> = {
+  laptop: {
+    name: 'PC portable',
+    icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="11" rx="1.5"/><path d="M2 19h20l-2-4H4z"/></svg>`,
+    desc: 'Écran du PC, capot ouvert : tes réglages rapides (ombres basses), plus de fps.',
+  },
+  desktop: {
+    name: 'Bureau',
+    icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="13" rx="1.5"/><path d="M8 21h8M12 16v5"/></svg>`,
+    desc: 'Écrans externes : ombres et éclairage sur Auto, budget plus bas. Stable.',
+  },
+}
+const modeFile = (m: Mode): string => join(boot.base, 'modes', `${m}.ini`)
+const modeBudget = (m: Mode): string => (m === 'laptop' ? config.budgetLaptop : config.budgetDesktop) || 'default'
+
+async function switchMode(next: Mode): Promise<void> {
+  if (next === config.mode) return
+  if (status.running || foreign) return setNotice('Ferme le jeu avant de changer de mode.', true)
+  const now = await call<string | null>('read_text', { path: settingsPath() })
+  if (now) await call('write_text', { path: modeFile(config.mode), text: now, backup: 'modes' })
+  const target = await call<string | null>('read_text', { path: modeFile(next) })
+  if (target) await call('write_text', { path: settingsPath(), text: target, backup: 'settings' })
+  else if (now) await call('write_text', { path: modeFile(next), text: now, backup: 'modes' })
+  const budget = modeBudget(next)
+  const opt = setOption(optionsText || '; options.ini\n', 'stream_budget', budget)
+  await call('write_text', { path: optionsPath(), text: opt, backup: 'options' })
+  optionsText = opt
+  config.mode = next
+  await saveConfig()
+  settingsText = (await call<string | null>('read_text', { path: settingsPath() })) ?? settingsText
+  options = settingsText ? parseSettings(settingsText) : []
+  setNotice(`Mode ${MODES[next].name} : réglages et budget ${budget === 'default' ? 'du jeu' : budget + ' Mo'} appliqués`)
+  updateStatusBar()
+}
+
+function renderModes(): string {
+  return `<section class="zh-modes">${(Object.keys(MODES) as Mode[])
+    .map(m => {
+      const on = config.mode === m
+      const b = modeBudget(m)
+      return `<button type="button" class="zh-mode${on ? ' is-on' : ''}" data-mode="${m}" aria-pressed="${on}">
+        <span class="zh-mode-icon">${MODES[m].icon}</span>
+        <span class="zh-mode-text"><span class="zh-mode-name">${MODES[m].name}${on ? ' <span class="zh-badge accent">actif</span>' : ''}</span>
+        <span class="zh-mode-desc">${MODES[m].desc}</span>
+        <span class="zh-mode-meta">Budget de streaming ${b === 'default' ? 'du jeu' : b + ' Mo'}</span></span>
+      </button>`
+    })
+    .join('')}</section>`
 }
 
 // ---------------------------------------------------------------- game
@@ -576,7 +637,7 @@ function updateStatusBar(): void {
     txt.textContent = 'Dossier de larp introuvable : va dans Réglages'
   } else {
     dot.className = 'dot ok'
-    txt.textContent = `Prêt · ${config.exe} · ${config.console === 'series-s' ? 'Series S' : 'Series X'}`
+    txt.textContent = `Prêt · mode ${MODES[config.mode]?.name ?? ''} · ${config.console === 'series-s' ? 'Series S' : 'Series X'}`
   }
 }
 
@@ -720,6 +781,7 @@ function renderPlay(): string {
   return `
     <div class="zh-stack">
       ${foreign ? `<div class="zh-warnbar">${icons.warning}<span>${esc(config.exe)} tourne déjà, lancé par un autre lanceur. Ferme-le avant de lancer depuis Koro Zephyr.</span></div>` : ''}
+      ${renderModes()}
       <section class="zh-hero">
         <div>
           <div class="zh-hero-kicker">${status.running ? esc(live.phase) : 'Prêt à jouer'}</div>
@@ -1369,6 +1431,11 @@ function wire(): void {
       gTab = gt.dataset.gtab as typeof gTab
       gSearch = ''
       return renderPane()
+    }
+    const md = t.closest<HTMLElement>('[data-mode]')
+    if (md) {
+      void guard(() => switchMode(md.dataset.mode as Mode)).then(renderPane)
+      return
     }
     const th = t.closest<HTMLElement>('[data-theme-pick]')
     if (th) {

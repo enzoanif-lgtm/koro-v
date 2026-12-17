@@ -56,6 +56,9 @@ let cfg = {
   keepAutoBackups: 15,
   minimizeOnPlay: true,
   uiScale: 1,
+  mode: 'desktop',
+  budgetLaptop: '2800',
+  budgetDesktop: '2500',
 }
 let running = false
 
