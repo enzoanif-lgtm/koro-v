@@ -1,0 +1,30 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Koro Zephyr",
+  "version": "1.0.0",
+  "identifier": "fr.enzo.koro-zephyr",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [{
+      "label": "main",
+      "create": false,
+      "title": "Koro Zephyr",
+      "decorations": false,
+      "width": 1100,
+      "height": 720,
+      "minWidth": 880,
+      "minHeight": 580,
+      "center": true,
+      "backgroundColor": "#08100f"
+    }],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": { "active": false, "icon": ["icons/icon.ico"] }
+}

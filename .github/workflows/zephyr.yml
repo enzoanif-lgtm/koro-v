@@ -1,0 +1,43 @@
+name: koro-zephyr launcher
+on:
+  push:
+    branches: [zephyr]
+  workflow_dispatch: {}
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Frontend
+        run: |
+          pnpm install --no-frozen-lockfile
+          pnpm build
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Launcher
+        run: pnpm tauri build --no-bundle
+      - name: Publish to the zephyr-build branch
+        shell: pwsh
+        run: |
+          $exe = 'src-tauri/target/release/koro-zephyr.exe'
+          $dir = Join-Path $env:RUNNER_TEMP 'out'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item $exe (Join-Path $dir 'Koro Zephyr.exe')
+          $sha = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path (Join-Path $dir 'BUILD.txt') -Value "Koro Zephyr.exe from ${{ github.sha }}`nSHA-256 $sha"
+          Push-Location $dir
+          git init -q -b zephyr-build
+          git config user.name 'github-actions'
+          git config user.email 'github-actions@users.noreply.github.com'
+          git add -A
+          git commit -q -m "Koro Zephyr.exe from ${{ github.sha }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" zephyr-build
+          Pop-Location
