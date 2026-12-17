@@ -2,6 +2,7 @@
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { open } from '@tauri-apps/plugin-dialog'
 import { call, inTauri, initApi, on } from './api'
+import { initGamepad } from './gamepad'
 import { icons } from './icons'
 import {
   applyProfile,
@@ -530,6 +531,11 @@ function mountShell(): void {
           <span class="dot" id="status-dot"></span>
           <span class="rail-status-text" id="status-text">…</span>
         </button>
+        <span class="pad-hints" aria-hidden="true">
+          <span><i class="pad-glyph cross">✕</i>Valider</span><span><i class="pad-glyph circle">○</i>Retour</span>
+          <span><i class="pad-glyph square">□</i>Auto</span><span><i class="pad-key">L1</i><i class="pad-key">R1</i>Pages</span>
+          <span><i class="pad-key">OPTIONS</i>Jouer</span>
+        </span>
         <button type="button" class="btn text" data-action="open-root" title="Ouvrir le dossier de larp">${icons.folder}<span>Dossier</span></button>
         <button type="button" class="btn primary btn-launch" id="foot-play" data-action="play">${icons.play}<span>Jouer</span></button>
       </footer>
@@ -1443,6 +1449,7 @@ async function main(): Promise<void> {
   mountShell()
   updateChrome()
   wire()
+  initGamepad()
   on<string[]>('game-log', onLog)
   on<GameStatus>('game-status', onStatus)
   status = await call<GameStatus>('game_status')
