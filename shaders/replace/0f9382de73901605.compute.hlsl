@@ -1,3 +1,5 @@
+// koro: host candidate stop after 4095 candidates in each ray query loop, as in VIctory Bogdy V2.5.0
+// (from larp-rx6800, RDNA2): one ray could otherwise run long enough on the host to hang the GPU.
 // 0f9382de73901605, compute: ScreenProbes_TraceRays_BVH_Shared_ShaderBinning. Its console code is f76abe011ea678b3's (the
 // listings differ only in the container's words at 0x00-0x14), and this file is that program's replacement.
 // The screen probes' rays through the scene's ray-tracing structure: one walk per probe ray whose candidate body is the
@@ -971,6 +973,14 @@ void comp_main()
                                     // The walk's stop (console 0xa24-0xa4c): the count + 1, then s_cmp_le_u32 cap (+0x78), count;
                                     // at the cap the flag v44 is all ones and the walk leaves.
                                     rq1_passes += 1u;
+#ifndef AMD_VARIANT_NO_CAND_CAP
+                                    // Host candidate stop (header): ends the query as a finished one, no cap flag.
+                                    if (rq1_passes >= 4095u)
+                                    {
+                                        rq1.Abort();
+                                        break;
+                                    }
+#endif
                                     if (_1165 <= rq1_passes)
                                     {
                                         _1499 = 4294967295u;
@@ -1877,6 +1887,14 @@ void comp_main()
                                 // The walk's stop (console 0x1834-0x1860): the count + 1, then s_cmp_le_u32 cap (+0x78), count;
                                 // at the cap the flag v46 is all ones and the walk leaves.
                                 rq2_passes += 1u;
+#ifndef AMD_VARIANT_NO_CAND_CAP
+                                // Host candidate stop (header): ends the query as a finished one, no cap flag.
+                                if (rq2_passes >= 4095u)
+                                {
+                                    rq2.Abort();
+                                    break;
+                                }
+#endif
                                 if (_1165 <= rq2_passes)
                                 {
                                     _5042 = 4294967295u;
@@ -2272,6 +2290,14 @@ void comp_main()
                                     // The walk's stop (console 0x2184-0x21b0): the count + 1, then s_cmp_le_u32 cap (+0x78), count;
                                     // at the cap the flag v48 is all ones and the walk leaves.
                                     rq3_passes += 1u;
+#ifndef AMD_VARIANT_NO_CAND_CAP
+                                    // Host candidate stop (header): ends the query as a finished one, no cap flag.
+                                    if (rq3_passes >= 4095u)
+                                    {
+                                        rq3.Abort();
+                                        break;
+                                    }
+#endif
                                     if (_1165 <= rq3_passes)
                                     {
                                         _7532 = 4294967295u;

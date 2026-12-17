@@ -1,3 +1,5 @@
+// koro: host candidate stop after 4095 candidates in each ray query loop, as in VIctory Bogdy V2.5.0
+// (from larp-rx6800, RDNA2): one ray could otherwise run long enough on the host to hang the GPU.
 // 3592426e3e9142d8, compute: Primary_GatherVBuffer_WithFar.
 //
 // The layer's translation of the console program with its query sites as host ray queries (the translator's
@@ -867,6 +869,14 @@ void comp_main()
                             // The title's stop (console 0x101c-0x1024): the count past 0xfffe ends the walk with the
                             // cap flag all ones.
                             site1_count = site1_count + 1u;
+#ifndef AMD_VARIANT_NO_CAND_CAP
+                            // Host candidate stop (header): ends the query as a finished one, no cap flag.
+                            if (site1_count >= 4095u)
+                            {
+                                _2350.Abort();
+                                break;
+                            }
+#endif
                             if (site1_count > 65534u)
                             {
                                 _2350.Abort();
@@ -2029,6 +2039,14 @@ void comp_main()
                                 // The title's stop (console 0x1dd4-0x1ddc): the count past 0xfffe ends the walk with
                                 // the cap flag all ones.
                                 site2_count = site2_count + 1u;
+#ifndef AMD_VARIANT_NO_CAND_CAP
+                                // Host candidate stop (header): ends the query as a finished one, no cap flag.
+                                if (site2_count >= 4095u)
+                                {
+                                    _1919.Abort();
+                                    break;
+                                }
+#endif
                                 if (site2_count > 65534u)
                                 {
                                     _1919.Abort();
@@ -3066,6 +3084,14 @@ void comp_main()
                                 // The title's stop (console 0x4650 counts, 0x4814 compares): the walk goes on while the
                                 // count is below 0xffff; the count is read after site 5 or 8 (0x9728).
                                 site58_count = site58_count + 1u;
+#ifndef AMD_VARIANT_NO_CAND_CAP
+                                // Host candidate stop (header): ends the query as a finished one, no cap flag.
+                                if (site58_count >= 4095u)
+                                {
+                                    _1133.Abort();
+                                    break;
+                                }
+#endif
                                 if (!(site58_count < 65535u))
                                 {
                                     _1133.Abort();
@@ -3493,6 +3519,14 @@ void comp_main()
                                             // The title's stop (console 0x8d28 counts, 0x8eec compares): as site 5's,
                                             // from 0 again (0x5234).
                                             site58_count = site58_count + 1u;
+#ifndef AMD_VARIANT_NO_CAND_CAP
+                                            // Host candidate stop (header): ends the query as a finished one, no cap flag.
+                                            if (site58_count >= 4095u)
+                                            {
+                                                _1274.Abort();
+                                                break;
+                                            }
+#endif
                                             if (!(site58_count < 65535u))
                                             {
                                                 _1274.Abort();
@@ -4797,6 +4831,14 @@ void comp_main()
                                     // The title's stop (console 0x2d04-0x2d0c): the count past 0xfffe ends the walk
                                     // with the cap flag all ones.
                                     site3_count = site3_count + 1u;
+#ifndef AMD_VARIANT_NO_CAND_CAP
+                                    // Host candidate stop (header): ends the query as a finished one, no cap flag.
+                                    if (site3_count >= 4095u)
+                                    {
+                                        _2986.Abort();
+                                        break;
+                                    }
+#endif
                                     if (site3_count > 65534u)
                                     {
                                         _2986.Abort();
@@ -5720,6 +5762,14 @@ void comp_main()
                                         // while the count is below 0xffff; the count is read after site 4 or 6
                                         // (0x5c58).
                                         site46_count = site46_count + 1u;
+#ifndef AMD_VARIANT_NO_CAND_CAP
+                                        // Host candidate stop (header): ends the query as a finished one, no cap flag.
+                                        if (site46_count >= 4095u)
+                                        {
+                                            _3510.Abort();
+                                            break;
+                                        }
+#endif
                                         if (!(site46_count < 65535u))
                                         {
                                             _3510.Abort();
@@ -6134,6 +6184,14 @@ void comp_main()
                                                     // The title's stop (console 0x5258 counts, 0x541c compares): as
                                                     // site 4's, from 0 again (0x462c).
                                                     site46_count = site46_count + 1u;
+#ifndef AMD_VARIANT_NO_CAND_CAP
+                                                    // Host candidate stop (header): ends the query as a finished one, no cap flag.
+                                                    if (site46_count >= 4095u)
+                                                    {
+                                                        _3647.Abort();
+                                                        break;
+                                                    }
+#endif
                                                     if (!(site46_count < 65535u))
                                                     {
                                                         _3647.Abort();
@@ -8454,6 +8512,14 @@ void comp_main()
                             // The title's stop (console 0x79a4-0x79ac): the count reaching 0xffffffff ends the walk
                             // with the cap flag all ones.
                             site7_count = site7_count + 1u;
+#ifndef AMD_VARIANT_NO_CAND_CAP
+                            // Host candidate stop (header): ends the query as a finished one, no cap flag.
+                            if (site7_count >= 4095u)
+                            {
+                                _6502.Abort();
+                                break;
+                            }
+#endif
                             if (site7_count == 4294967295u)
                             {
                                 _6502.Abort();

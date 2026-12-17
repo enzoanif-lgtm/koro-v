@@ -1,3 +1,5 @@
+// koro: host candidate stop after 4095 candidates in each ray query loop, as in VIctory Bogdy V2.5.0
+// (from larp-rx6800, RDNA2): one ray could otherwise run long enough on the host to hang the GPU.
 // 0fa0a1fcb90a8d21, compute: RaytraceVBuffer_ShaderBinning, the V-buffer of traced hits (32-bit node-test
 // form, no far structure).
 //
@@ -840,6 +842,14 @@ void comp_main()
                                         {
                                             // The title's stop (console 0x1F24, v_cmp_le_u32 s66, v21; s66 = cb +0x1AC, _1177): a lane whose count has
                                             // reached the cap leaves the walk with its committed state.
+#ifndef AMD_VARIANT_NO_CAND_CAP
+                                            // Host candidate stop (header): ends the query as a finished one, no cap flag.
+                                            if (rq1_n >= 4095u)
+                                            {
+                                                rq.Abort();
+                                                break;
+                                            }
+#endif
                                             if (_1177 <= rq1_n)
                                             {
                                                 rq.Abort();
@@ -2539,6 +2549,14 @@ void comp_main()
                                         {
                                             // The title's stop (console 0x368C, v_cmp_le_u32 s66, v21; s66 = cb +0x1AC, _1177): a lane whose count has
                                             // reached the cap leaves the walk with its committed state.
+#ifndef AMD_VARIANT_NO_CAND_CAP
+                                            // Host candidate stop (header): ends the query as a finished one, no cap flag.
+                                            if (rq2_n >= 4095u)
+                                            {
+                                                rq.Abort();
+                                                break;
+                                            }
+#endif
                                             if (_1177 <= rq2_n)
                                             {
                                                 rq.Abort();
@@ -5312,6 +5330,14 @@ void comp_main()
                                             {
                                                 // The title's stop (console 0x6294, v_cmp_le_u32 s66, v32; s66 = cb +0x1AC, _1177): a lane whose count has
                                                 // reached the cap leaves the walk with its committed state.
+#ifndef AMD_VARIANT_NO_CAND_CAP
+                                                // Host candidate stop (header): ends the query as a finished one, no cap flag.
+                                                if (rq3_n >= 4095u)
+                                                {
+                                                    rq.Abort();
+                                                    break;
+                                                }
+#endif
                                                 if (_1177 <= rq3_n)
                                                 {
                                                     rq.Abort();

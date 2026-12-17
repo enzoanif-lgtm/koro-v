@@ -1,3 +1,5 @@
+// koro: host candidate stop after 4095 candidates in each ray query loop, as in VIctory Bogdy V2.5.0
+// (from larp-rx6800, RDNA2): one ray could otherwise run long enough on the host to hang the GPU.
 // f22a76fcb967ee59, compute: ScreenProbes_TraceRays_RayBinning_BVH_Mixed_ShaderBinning_WithFar.
 //
 // The layer's translation of the console program with its query sites as host ray queries (the translator's
@@ -850,6 +852,16 @@ void comp_main()
                                         // The title's stop: a pass counted (0xa6c), the walk left where the count has reached the cap
                                         // (`s_cmp_le_u32 s32, s43` at 0xa74) with its flag set (0xa80-0xa94).
                                         _1218 += 1u;
+#ifndef AMD_VARIANT_NO_CAND_CAP
+                                        // Host candidate stop (header): ends the query as a finished one, no cap flag.
+                                        if (_1218 >= 4095u)
+                                        {
+                                            _1183.Abort();
+                                            _4433 = false;
+                                            _3971 = true;
+                                            break;
+                                        }
+#endif
                                         if (_cap <= _1218)
                                         {
                                             _1183.Abort();
@@ -1530,6 +1542,16 @@ void comp_main()
                                             // The title's stop: a pass counted (0x1738), the walk left where the count has reached the cap
                                             // (`s_cmp_gt_u32 s32, s44` at 0x18fc goes on below it).
                                             _1526 += 1u;
+#ifndef AMD_VARIANT_NO_CAND_CAP
+                                            // Host candidate stop (header): ends the query as a finished one, no cap flag.
+                                            if (_1526 >= 4095u)
+                                            {
+                                                _1492.Abort();
+                                                _4439 = false;
+                                                _3975 = true;
+                                                break;
+                                            }
+#endif
                                             if (_cap <= _1526)
                                             {
                                                 _1492.Abort();
@@ -1932,6 +1954,16 @@ void comp_main()
                                                         // The title's stop: a pass counted (0x22e8), the walk left where the count has reached the cap
                                                         // (`s_cmp_gt_u32 s32, s42` at 0x24ac goes on below it).
                                                         _1640 += 1u;
+#ifndef AMD_VARIANT_NO_CAND_CAP
+                                                        // Host candidate stop (header): ends the query as a finished one, no cap flag.
+                                                        if (_1640 >= 4095u)
+                                                        {
+                                                            _1618.Abort();
+                                                            _4440 = false;
+                                                            _3979 = true;
+                                                            break;
+                                                        }
+#endif
                                                         if (_cap <= _1640)
                                                         {
                                                             _1618.Abort();
@@ -2635,6 +2667,16 @@ void comp_main()
                                     // The title's stop: a pass counted (0x31bc), the walk left where the count has reached the cap
                                     // (`s_cmp_le_u32 s32, s36` at 0x31c4) with its flag set (0x31d0-0x31e8).
                                     _2017 += 1u;
+#ifndef AMD_VARIANT_NO_CAND_CAP
+                                    // Host candidate stop (header): ends the query as a finished one, no cap flag.
+                                    if (_2017 >= 4095u)
+                                    {
+                                        _1984.Abort();
+                                        _4449 = false;
+                                        _3983 = true;
+                                        break;
+                                    }
+#endif
                                     if (_cap <= _2017)
                                     {
                                         _1984.Abort();
@@ -2815,6 +2857,16 @@ void comp_main()
                                         // The title's stop: a pass counted (0x3bc4), the walk left where the count has reached the cap
                                         // (`s_cmp_le_u32 s32, s23` at 0x3bcc) with its flag set (0x3be0-0x3c00).
                                         _2206 += 1u;
+#ifndef AMD_VARIANT_NO_CAND_CAP
+                                        // Host candidate stop (header): ends the query as a finished one, no cap flag.
+                                        if (_2206 >= 4095u)
+                                        {
+                                            _2174.Abort();
+                                            _4452 = false;
+                                            _3987 = true;
+                                            break;
+                                        }
+#endif
                                         if (_cap <= _2206)
                                         {
                                             _2174.Abort();
